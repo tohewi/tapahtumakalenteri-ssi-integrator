@@ -24,6 +24,7 @@ export default function ReportPage() {
 
   // Report data
   const [reportRows, setReportRows] = useState([])
+  const [cupStats, setCupStats] = useState(null)
 
   const {
     authed, view, setView, loading, setLoading, error, setError,
@@ -44,6 +45,8 @@ export default function ReportPage() {
       setSearched(false)
       setSelected(new Set())
       setReportRows([])
+      setCupStats(null)
+      setDetailsLoaded(false)
     },
   })
 
@@ -166,10 +169,38 @@ export default function ReportPage() {
     return ids.length > 0 && ids.every(id => selected.has(id))
   }
 
-  // Run report
+  // Run report — stats only by default (one GraphQL query per cup/event).
+  // The per-match detail table is loaded on demand via handleLoadDetails.
   const handleRunReport = async () => {
     if (selected.size === 0) return
     setLoading(true)
+    setError(null)
+    try {
+      await withSessionCheck(async () => {
+        // Send selected cups/events (not their component matches) so the
+        // backend can use the canonical cup-level competitor lists
+        const selectedItems = allResults
+          .filter(item => getMatchIdsForItem(item).some(id => selected.has(id)))
+          .map(item => ({ id: item.id, name: item.name, contentType: item.contentType }))
+        const stats = await api.getCupStats(selectedItems)
+        setReportRows([])
+        setDetailsLoaded(false)
+        setCupStats(stats)
+        setView('report')
+      })
+    } catch (err) {
+      if (!(err instanceof api.SessionExpiredError)) {
+        setError(err.message)
+      }
+    }
+    setLoading(false)
+  }
+
+  // Load per-match shooter details on demand (heavier: one query per match)
+  const [detailsLoading, setDetailsLoading] = useState(false)
+  const [detailsLoaded, setDetailsLoaded] = useState(false)
+  const handleLoadDetails = async () => {
+    setDetailsLoading(true)
     setError(null)
     try {
       await withSessionCheck(async () => {
@@ -179,14 +210,14 @@ export default function ReportPage() {
         }))
         const rows = await api.getReportData(matchesForReport)
         setReportRows(rows)
-        setView('report')
+        setDetailsLoaded(true)
       })
     } catch (err) {
       if (!(err instanceof api.SessionExpiredError)) {
         setError(err.message)
       }
     }
-    setLoading(false)
+    setDetailsLoading(false)
   }
 
   // Export to CSV
@@ -417,67 +448,116 @@ export default function ReportPage() {
       {/* Report view */}
       {view === 'report' && !loading && (
         <div className="p-3">
-          {reportRows.length === 0 ? (
+          {!cupStats ? (
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-center">
-              <p className="text-amber-700 font-medium">No approved shooters found</p>
-              <p className="text-amber-500 text-sm mt-1">Selected matches have no approved competitors</p>
+              <p className="text-amber-700 font-medium">No data</p>
+              <p className="text-amber-500 text-sm mt-1">Selected events returned no statistics</p>
             </div>
           ) : (
             <>
               {/* Summary */}
               <div className="flex gap-2 flex-wrap mb-3">
                 <span className="px-3 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-700">
-                  {reportRows.length} rows
-                </span>
-                <span className="px-3 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">
-                  {new Set(reportRows.map(r => r.name)).size} unique shooters
+                  {cupStats.totals.cupCount} cups/events
                 </span>
                 <span className="px-3 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-700">
-                  {new Set(reportRows.map(r => r.match)).size} matches
+                  {cupStats.totals.matchCount} matches
+                </span>
+                <span className="px-3 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-700">
+                  {cupStats.totals.participations} participations
+                </span>
+                <span className="px-3 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">
+                  {cupStats.totals.uniqueCompetitors} unique competitors
                 </span>
               </div>
 
-              {/* Export button */}
-              <button
-                onClick={handleExportCSV}
-                className="mb-3 px-4 py-2 bg-green-600 text-white rounded-xl text-sm font-medium active:bg-green-700 transition-colors"
-              >
-                Export CSV
-              </button>
-
-              {/* Report table */}
-              <div className="bg-white rounded-xl border overflow-hidden">
-                <div className="overflow-x-auto">
+              {/* Per-cup breakdown */}
+              {cupStats.cups.length > 1 && (
+                <div className="bg-white rounded-xl border overflow-hidden mb-3">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b bg-gray-50">
-                        <th className="text-left px-4 py-2 font-medium text-gray-500">Match</th>
+                        <th className="text-left px-4 py-2 font-medium text-gray-500">Cup / Event</th>
                         <th className="text-left px-3 py-2 font-medium text-gray-500">Date</th>
-                        <th className="text-left px-3 py-2 font-medium text-gray-500">Squad</th>
-                        <th className="text-left px-3 py-2 font-medium text-gray-500">Name</th>
-                        <th className="text-center px-3 py-2 font-medium text-gray-500">Admin</th>
+                        <th className="text-center px-3 py-2 font-medium text-gray-500">Matches</th>
+                        <th className="text-center px-3 py-2 font-medium text-gray-500">Participants</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {reportRows.map((row, idx) => (
-                        <tr key={idx} className="border-b last:border-0 hover:bg-gray-50">
-                          <td className="px-4 py-2 text-gray-800">{row.match}</td>
-                          <td className="px-3 py-2 text-gray-600 whitespace-nowrap">{row.date}</td>
-                          <td className="px-3 py-2 text-gray-600">{row.squad}</td>
-                          <td className="px-3 py-2 text-gray-800 font-medium">{row.name}</td>
-                          <td className="px-3 py-2 text-center">
-                            {row.isAdmin === 'Y' ? (
-                              <span className="text-green-600 font-bold">Y</span>
-                            ) : (
-                              <span className="text-gray-400">N</span>
-                            )}
-                          </td>
+                      {cupStats.cups.map((cup, idx) => (
+                        <tr key={idx} className="border-b last:border-0">
+                          <td className="px-4 py-2 text-gray-800">{cup.name}</td>
+                          <td className="px-3 py-2 text-gray-600 whitespace-nowrap">{cup.date}</td>
+                          <td className="px-3 py-2 text-center text-gray-600">{cup.matchCount}</td>
+                          <td className="px-3 py-2 text-center text-gray-800 font-medium">{cup.participants}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-              </div>
+              )}
+
+              {/* Shooter details — loaded on demand (one SSI query per match) */}
+              {reportRows.length === 0 ? (
+                detailsLoaded ? (
+                  <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-center">
+                    <p className="text-amber-700 font-medium">No approved shooters found</p>
+                    <p className="text-amber-500 text-sm mt-1">Selected matches have no approved competitors</p>
+                  </div>
+                ) : (
+                  <button
+                    onClick={handleLoadDetails}
+                    disabled={detailsLoading}
+                    className="w-full py-3 bg-white border border-gray-300 text-gray-700 rounded-xl font-medium text-sm active:bg-gray-50 disabled:text-gray-400 transition-colors"
+                  >
+                    {detailsLoading ? 'Loading shooter details…' : 'Load shooter details (names, squads, CSV)'}
+                  </button>
+                )
+              ) : (
+                <>
+                  {/* Export button */}
+                  <button
+                    onClick={handleExportCSV}
+                    className="mb-3 px-4 py-2 bg-green-600 text-white rounded-xl text-sm font-medium active:bg-green-700 transition-colors"
+                  >
+                    Export CSV
+                  </button>
+
+                  {/* Report table */}
+                  <div className="bg-white rounded-xl border overflow-hidden">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="border-b bg-gray-50">
+                            <th className="text-left px-4 py-2 font-medium text-gray-500">Match</th>
+                            <th className="text-left px-3 py-2 font-medium text-gray-500">Date</th>
+                            <th className="text-left px-3 py-2 font-medium text-gray-500">Squad</th>
+                            <th className="text-left px-3 py-2 font-medium text-gray-500">Name</th>
+                            <th className="text-center px-3 py-2 font-medium text-gray-500">Admin</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {reportRows.map((row, idx) => (
+                            <tr key={idx} className="border-b last:border-0 hover:bg-gray-50">
+                              <td className="px-4 py-2 text-gray-800">{row.match}</td>
+                              <td className="px-3 py-2 text-gray-600 whitespace-nowrap">{row.date}</td>
+                              <td className="px-3 py-2 text-gray-600">{row.squad}</td>
+                              <td className="px-3 py-2 text-gray-800 font-medium">{row.name}</td>
+                              <td className="px-3 py-2 text-center">
+                                {row.isAdmin === 'Y' ? (
+                                  <span className="text-green-600 font-bold">Y</span>
+                                ) : (
+                                  <span className="text-gray-400">N</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </>
+              )}
             </>
           )}
         </div>
