@@ -390,6 +390,10 @@ Consolidates pending requirements from Releases 6.0, 7.0, 7.2, and 7.5 along wit
 | R76-COM2 | **Disable Paid Tracking in Tooling**: Remove paid-status tracking from management UI and disable backend `toggle-paid` mutations by default (`FEATURE_PAID_TOGGLE_ENABLED=false`). | ✅ Implemented |
 | R76-LOG1 | **Middleware Logging Consistency**: Replace raw `console.warn` / `console.error` calls in `scoring-proxy/middleware/auth-v7.js` with structured `log.warn` / `log.error`. | ✅ Implemented |
 
+### Dependency Maintenance Validation (2027-01-01)
+
+R76 maintenance follow-up — ✅ Implemented/Ready locally; not committed or deployed. Updated compatible dependency lockfile resolutions without changing manifests, override policies, audit thresholds, or CI gates. Backend and frontend full/deployment-only npm audits each report zero known vulnerabilities. Backend: 263 tests; frontend: 228 tests; mocked Playwright E2E: 8 tests; both linters and frontend build pass. CycloneDX 1.5 export succeeds for the backend lockfile (270 components) and frontend Windows installed tree (291 components). Frontend cross-platform lockfile export remains blocked by missing optional Tailwind WASM dependency entries; installed-tree export is not a full cross-platform SBOM. December 25 security fixes for minimatch and its helper were selected explicitly via a December 26 resolution cutoff; other updates used a December 25 cutoff.
+
 ### Technical Debt Backlog (R76-TD1–R76-TD6)
 
 | # | Requirement | Priority | Status |

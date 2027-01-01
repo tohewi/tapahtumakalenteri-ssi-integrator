@@ -367,6 +367,25 @@ The following rules should be added to `AGENTS.md` and `.github/copilot-instruct
 
 ---
 
+## Maintenance Review — 2027-01-01
+
+This source review supersedes the older risk/status assertions above where they conflict with the R76 implementation. It is a proposed follow-up plan, not approval to refactor. Dependency remediation alone was implemented: 491 unit tests, 8 mocked browser E2E tests, lint/build, and both full/production npm audits pass.
+
+| Priority | Finding and evidence | Proposed action / acceptance criteria |
+|---|---|---|
+| High | `routes/scoring.js:265-302` searches all 11 date windows concurrently and converts upstream failures to empty result windows. Annual reports can therefore omit events without warning. | Accept an explicit date range; bound concurrency; report incomplete searches as errors or visible warnings. Add tests for failed windows and year boundaries; measure upstream query duration. |
+| High | `routes/reports.js:45-61` fetches every component match's competitors even when the canonical cup list is populated. One HTTP request does not guarantee a cheap SSI query. | Fetch cup participants and lightweight component metadata first; fetch match participants only for an explicit fallback/detail need. Record slow-query timings and verify query cost with SSI before adding large nested selections. |
+| High | `routes/reports.js:67-70,86-184` mixes email and name identity keys, accepts repeated items without deduplication, and counts standalone events in `cupCount`. No dedicated reporting route tests were found. | Add mocked route contracts for authorization/validation, repeated IDs, empty/missing events, mixed identity availability, and cup-versus-match semantics; then correct counting rules with regression tests before optimizing. |
+| Medium | `lib/session/store.js` uses Redis `KEYS` for user sessions/revocation/counts; `lib/device-tokens.js` scans all token records for validation. | Replace blocking enumeration with incremental scans/indexes and direct token lookup, retaining TTL and revocation behavior. Test with a realistic key population. |
+| Medium | `lib/session/redis.js:98-144` falls back to process-local storage after initial Redis failure, including in production. | Agree an availability policy: explicit degraded readiness/alerts or fail-closed production startup. Test restart and outage behavior; do not silently change operational policy. |
+| Medium | CI audits dependencies but does not publish SBOM artifacts. Backend lockfile CycloneDX export works; frontend lockfile export fails on missing optional Tailwind WASM dependencies. Windows installed-tree export works but excludes noninstalled platforms. | Repair/validate cross-platform lockfile metadata and publish separately labeled runtime/build SBOMs per CI build. Do not mistake a Windows-only installed inventory for the deployed Linux inventory. |
+| Low | `connect-redis` and `express-session` are declared dependencies, but the current JavaScript source search found no imports; session persistence uses a custom Redis store. | Confirm scripts/integration usage and remove unused packages only with regression coverage. Review broad existing UI overrides separately rather than weakening them to clear audits. |
+| Low | This document still describes the SSI domain split and lint boundaries as unfinished, while R76 marks them implemented; the requirements summary also still lists TD6 as backlog despite its implemented row. | Reconcile historical status against current source/tests and active branches before scheduling duplicate work. Keep the modular monolith; do not split into services without a concrete operational need. |
+
+Suggested sequence: reporting regression tests and correctness, bounded/date-scoped SSI reads, Redis lookup improvements, then SBOM automation and documentation cleanup. No live SSI load tests or production changes were performed.
+
+---
+
 ## 8. Target Architecture (v7.5+)
 
 ### 8.1 Architectural Vision
