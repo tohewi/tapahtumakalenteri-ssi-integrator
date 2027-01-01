@@ -5,6 +5,36 @@
 
 ---
 
+## Release 7.6 — Dependency Maintenance Follow-up (2027-01-01)
+
+### Overview
+
+R76 maintenance: resolve current npm audit findings using compatible lockfile updates. Ready locally; not committed or deployed.
+
+### New Features
+
+- No application features or refactoring; existing manifests, security overrides, and CI audit gates are unchanged.
+
+### Bug Fixes
+
+- Backend: cross-spawn 7.1.2, js-yaml 4.3.3, and transitive Vite 8.4.6, including required build-tool transitive updates.
+- Frontend: Vite 7.3.8, cross-spawn 7.1.2, js-yaml 4.3.3, parse5 8.1.1, semver 6.3.2/7.8.6, minimatch 11.0.26 and helper 1.1.13, plus required transitive updates.
+- Resolution cutoffs: December 25 for the initial audit fixes; December 26 for the December 25 minimatch security fixes (an explicit exception to the seven-day preference).
+
+### Requirements Met
+
+- R76 dependency maintenance validation recorded in `docs/requirements/requirements.md`; no broader technical-debt refactors claimed complete.
+
+### Test Status
+
+- Backend: 263 tests pass; frontend: 228 tests pass; mocked Playwright E2E: 8 tests pass.
+- Both linters and frontend production build pass. Existing mixed static/dynamic API import warning remains.
+- Full and production-only npm audits: zero known vulnerabilities in both projects.
+- CycloneDX 1.5 generated and parsed in memory: backend lockfile 270 components; frontend Windows installed tree 291 components. No SBOM artifacts are committed.
+- Frontend lockfile-only SBOM generation fails on missing optional Tailwind WASM dependencies; full cross-platform SBOM generation remains follow-up work.
+
+---
+
 ## Release 7.9.2 — SSI CSRF Compatibility Hotfix (2026-09-11)
 
 **Requirements:** GQL-HF7 — Implemented/Ready; not yet deployed.
