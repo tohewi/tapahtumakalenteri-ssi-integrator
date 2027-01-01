@@ -129,6 +129,16 @@ export async function getReportData(matches) {
   return data.rows || []
 }
 
+export async function getCupStats(items) {
+  const resp = await fetch(`${API_BASE}/report/cup-stats`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ items }),
+  })
+  return handleResponse(resp)
+}
+
 export async function getSummaryReport(matches) {
   const resp = await fetch(`${API_BASE}/report/summary`, {
     method: 'POST',
