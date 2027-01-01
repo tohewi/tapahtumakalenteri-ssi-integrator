@@ -6,6 +6,14 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_call:
+    inputs:
+      base_ref:
+        type: string
+        required: false
+      lockfile_artifact:
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -16,6 +24,14 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.base_ref || github.sha }}
+
+      - name: Restore proposed lockfiles
+        if: inputs.lockfile_artifact != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.lockfile_artifact }}
 
       - uses: actions/setup-node@v4
         with:
@@ -115,7 +131,7 @@ jobs:
   deploy:
     needs: test-audit-build
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.lockfile_artifact == ''
 
     steps:
       - name: Trigger Render deploy

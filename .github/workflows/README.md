@@ -22,7 +22,27 @@ This directory contains the CI/CD workflows for the tapahtumakalenteri-ssi-integ
 **Required Secrets:**
 - `RENDER_DEPLOY_HOOK` - Deploy webhook URL from Render Dashboard
 
-### 2. pr-preview.yml - PR Preview Environments
+### 2. weekly-vulnerability-fix.yml - Weekly Security Updates
+
+Every Sunday at 03:17 UTC (or manually via Actions on `main`), this workflow runs
+`npm audit fix` for both lockfiles without changing dependency ranges or running
+install scripts. It does nothing when there are no changes. Unfixable high-severity
+vulnerabilities or registry errors fail the run and require manual investigation.
+
+The proposed lockfiles are tested against the exact `main` revision used to
+generate them, using the full CI lint, test, audit, build, and E2E gate. Only a
+successful gate can publish them. If `main` changes while tests run, publishing
+fails instead of overwriting newer work; rerun the workflow on `main`. Publishing
+uses the GitHub Actions token, so repository branch protection must permit that
+token to push to `main`. A rejected push does not deploy.
+
+GitHub does not start push workflows for commits made by `GITHUB_TOKEN`, so the
+workflow explicitly triggers the existing `RENDER_DEPLOY_HOOK` after the push.
+Render's automatic deploy-on-push, if enabled, can also deploy the same tested
+commit. If the hook fails after publishing, retry deployment from Render or rerun
+the normal CI/deploy workflow for the published commit.
+
+### 3. pr-preview.yml - PR Preview Environments
 
 **Purpose:** Automatically creates, updates, and deletes preview environments for pull requests.
 
@@ -122,7 +142,7 @@ This directory contains the CI/CD workflows for the tapahtumakalenteri-ssi-integ
 
 ## Workflow Permissions
 
-Both workflows require specific permissions:
+The workflows declare their own minimum permissions. The preview workflow uses:
 
 ```yaml
 permissions:
