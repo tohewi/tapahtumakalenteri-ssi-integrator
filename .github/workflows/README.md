@@ -29,12 +29,28 @@ Every Sunday at 03:17 UTC (or manually via Actions on `main`), this workflow run
 install scripts. It does nothing when there are no changes. Unfixable high-severity
 vulnerabilities or registry errors fail the run and require manual investigation.
 
-The proposed lockfiles are tested against the exact `main` revision used to
-generate them, using the full CI lint, test, audit, build, and E2E gate. Only a
-successful gate can publish them. If `main` changes while tests run, publishing
-fails instead of overwriting newer work; rerun the workflow on `main`. Publishing
-uses the GitHub Actions token, so repository branch protection must permit that
-token to push to `main`. A rejected push does not deploy.
+**Method:**
+
+1. The `prepare` job runs `npm audit fix --package-lock-only --ignore-scripts
+   --audit-level=high` in `scoring-ui` and `scoring-proxy`. It confirms neither
+   `package.json` changed and records the exact `main` commit used as its base.
+2. If either lockfile changed, the job uploads both proposed lockfiles as one
+   artifact. If neither changed, the workflow ends without testing or publishing.
+3. The `test` job calls `ci-deploy.yml` as a reusable workflow. That workflow
+   checks out the recorded base commit, restores the proposed lockfiles, then
+   runs the normal lint, unit tests, dependency audits, frontend build, and
+   Playwright E2E suite. Its production deploy job is disabled for this call.
+4. Only after the test job succeeds, `publish` verifies that `main` still points
+   to the recorded base, commits the lockfiles, and pushes the commit to `main`.
+   If `main` moved during testing or branch protection rejects the push, the job
+   fails without publishing or deploying.
+5. After a successful push, `publish` calls `RENDER_DEPLOY_HOOK` to deploy the
+   tested commit. If the hook fails, retry deployment from Render or rerun the
+   normal CI/deploy workflow for that published commit.
+
+To run it manually, open **Actions → Weekly vulnerability fixes → Run workflow**,
+select `main`, and start the run. Publishing requires repository branch protection
+to permit the workflow token to push to `main`.
 
 GitHub does not start push workflows for commits made by `GITHUB_TOKEN`, so the
 workflow explicitly triggers the existing `RENDER_DEPLOY_HOOK` after the push.
